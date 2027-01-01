@@ -1,1 +1,4 @@
 .agents/.last_failure_hash
+__pycache__/
+*.py[cod]
+.pytest_cache/
