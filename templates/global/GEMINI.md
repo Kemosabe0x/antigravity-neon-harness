@@ -9,6 +9,8 @@
 - Cite `path:line` for every claim about code behavior.
 - Mark anything unchecked or unmeasured explicitly as `not verified` or `not measured`.
 - Never delete tests, skip checks, or loosen assertions to make a test suite pass.
+- When merging pasted docs or snippets, preserve accurate existing details, verify documented behavior against actual code, and strip copy-paste artifacts (e.g., markdown-wrapped URLs inside code fences or stray `cat <<'EOF'` wrappers).
+- When spotting defects in out-of-scope files, report them briefly in your reply rather than silently editing them.
 
 ## Gates by Price of Undo
 - **One-click undo** (docs, unit tests, isolated helpers): ship once proof commands exit 0.
