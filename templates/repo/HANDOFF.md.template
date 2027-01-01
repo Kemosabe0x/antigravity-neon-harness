@@ -1,0 +1,7 @@
+# Handoff
+
+- **goal:** <current ticket or objective>
+- **done:** <verified milestones with `path:line` and proof exit codes>
+- **tried:** <dead ends and exact failure output>
+- **next:** <exact next file and action>
+- **never:** <protected paths, constraints, or actions requiring human approval>
