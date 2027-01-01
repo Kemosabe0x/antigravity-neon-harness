@@ -1,0 +1,33 @@
+cat <<'EOF' > templates/repo/PLAN.md.template
+# PLAN: <project-or-feature-name>
+
+## Objective
+<One-paragraph summary of what is being built and what "done" means.>
+
+## Fixed Decisions
+- Stack / runtime constraints: <e.g., Python 3.11+, stdlib-only runtime, pytest for tests>
+- Proof commands: <e.g., `pytest -q`>
+- Safety: Never run `git push`, deploy, touch `.env*`, delete tests, or loosen assertions.
+
+## Target File Structure
+- `<path/to/module>` — <responsibility>
+- `<path/to/tests>` — <deterministic test coverage>
+
+## Execution Phases
+
+### Phase 1: Core Implementation & Unit Tests (Single Orchestrator Chat)
+1. <Step 1>
+2. <Step 2>
+3. Run proof commands and paste the last 20 lines of raw output.
+- **Gate:** All proof commands exit 0.
+
+### Phase 2: Independent Verification
+1. Invoke `@verifier` to audit diffs against this plan, verify `path:line` citations, and re-run proof commands.
+2. Patch any numbered `REJECT` items (max 2 rounds; escalate if the same failure repeats twice).
+- **Gate:** `@verifier` posts `ACCEPT`.
+
+### Phase 3: Docs & Human Merge Gate
+1. Update `README.md` / `HANDOFF.md` if needed.
+2. Run `/learn` to capture durable rules and `/usage` to check quota delta.
+- **Gate:** Explicit human review of `git diff` before pushing or merging.
+EOF

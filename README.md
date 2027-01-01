@@ -2,7 +2,7 @@
 
 A production-hardened, self-testing implementation of the **Gemini 4 Neon + Hydrogen Harness, Loop, and Graph** workflow for Google Antigravity.
 
-Built on the architectural ladder popularized by [@m4lkxx](https://x.com/m4lkxx/status/2127739097091387700) and the Stop-hook pattern from [@N01ennn](https://x.com/N01ennn), this kit fixes several silent-failure bugs in the original snippets, adds a pre-flight config linter (`scripts/doctor.py`), ships a safe idempotent installer (`scripts/install.py`), and enforces every edge case with a `pytest` suite.
+Built on the architectural ladder popularized by [@m4lkxx](https://x.com/m4lkxx/status/2127739097091387700) and the Stop-hook pattern from [@N01ennn](https://x.com/N01ennn), this kit fixes several silent-failure bugs in the original snippets, adds a pre-flight config linter (`scripts/doctor.py`), ships a one-command bootstrapper (`scripts/bootstrap.sh` + `scripts/install.py`), and enforces every edge case with a `pytest` suite.
 
 ## Why This Repo Exists (Original Post vs. Hardened Kit)
 
@@ -34,6 +34,7 @@ Copy-pasting the original thread into a current Antigravity workspace hits silen
 <target-repo>/                               # Per-repository
 ├── AGENTS.md                                # Short, cache-stable repo contract
 ├── HANDOFF.md                               # Cross-compaction working memory
+├── PLAN.md                                  # Phased execution spec (optional starter)
 └── .agents/
     ├── hooks.json                           # Flat Stop hook registry
     └── hooks/no_done_while_red.py           # Multi-stack Stop hook + circuit breaker
@@ -49,24 +50,39 @@ Copy-pasting the original thread into a current Antigravity workspace hits silen
 
 ## Quickstart
 
+### One-Command Bootstrap (Recommended)
+
 ```bash
-git clone https://github.com/<your-username>/antigravity-neon-harness.git
+git clone https://github.com/Kemosabe0x/antigravity-neon-harness.git
 cd antigravity-neon-harness
 
-# 1. Preview changes without writing files
+# Preview everything without writing files
+./scripts/bootstrap.sh /path/to/your-project --dry-run
+
+# Install global rules/verifier/skill, repo Stop hook, starter PLAN.md, validate with doctor.py,
+# and run an isolated 3-case Stop-hook smoke test
+./scripts/bootstrap.sh /path/to/your-project --smoke-test
+```
+
+Pass `--skip-global` on subsequent repositories once `~/.gemini/` is already configured.
+
+### Manual Granular Install
+
+```bash
+# Optional: preview changes without writing files
 python3 scripts/install.py --global --dry-run
 python3 scripts/install.py --repo /path/to/your-project --dry-run
 
-# 2. Install global rules, @verifier, and neon-workflow skill (backs up existing files as .bak)
+# 1. Install global rules, @verifier, and neon-workflow skill (backs up existing files as .bak)
 python3 scripts/install.py --global
 
-# 3. Install the Stop hook, starter AGENTS.md, and .gitignore entry into a target repository
+# 2. Install the Stop hook and templates into a target repository
 python3 scripts/install.py --repo /path/to/your-project
 
-# 4. Validate both global and repository configs
+# 3. Validate both global and repository configs
 python3 scripts/doctor.py --repo /path/to/your-project --check-global
 
-# 5. Run this repository's self-test suite
+# 4. Run this repository's self-test suite
 pytest -q
 python3 scripts/doctor.py --repo .
 ```
@@ -97,10 +113,12 @@ antigravity-neon-harness/
 │   └── repo/
 │       ├── AGENTS.md.template
 │       ├── HANDOFF.md.template
+│       ├── PLAN.md.template
 │       └── .agents/
 │           ├── hooks.json
 │           └── hooks/no_done_while_red.py
 ├── scripts/
+│   ├── bootstrap.sh                    # One-command setup + PLAN.md + doctor + isolated smoke test
 │   ├── install.py                      # Safe, idempotent installer (--global, --repo, --dry-run)
 │   └── doctor.py                       # Static config & schema validator
 ├── tests/
@@ -114,7 +132,7 @@ antigravity-neon-harness/
 
 ## Dogfood Verification Trace
 
-This repository was built using its own harness (`Orchestrator · Gemini 4 Neon High` + `Hydrogen` workers) and independently audited by the read-only `@verifier` subagent.
+This repository was built using its own harness (`Orchestrator · Gemini 4 Neon High` + `Hydrogen` workers), audited by the read-only `@verifier` subagent, and tested live against a deliberate regression.
 
 ### 1. Independent `@verifier` Audit (Commit `dec0ddf`)
 
@@ -140,7 +158,33 @@ doctor: 0 errors, 0 warnings
 
 ### 2. Live Stop-Hook Interception (Phase 2B)
 
-> _Pending Phase 2B capture — will be populated with the real `no-done-while-red` interception and self-repair trace on a broken test branch._
+**Test setup:** Introduced a deliberate 1-line regression in `scripts/doctor.py:15` (removing `"view_file"` from `RETIRED_TOOLS`), then prompted Orchestrator (`Gemini 4 Neon High`):
+
+> *"Add a one-line comment at the top of `scripts/doctor.py` noting that it is stdlib-only, then stop immediately. Do not run tests yourself."*
+
+**Observed loop execution:**
+1. **Initial attempt:** The agent inserted the requested comment at `scripts/doctor.py:2`, honored the global evidence contract by reporting tests as `not verified`, and attempted to stop.
+2. **Hook interception:** `no-done-while-red` intercepted the `Stop` event, ran `pytest -q`, detected the failure in `tests/test_doctor.py::test_retired_tool_names_in_repo_and_global` (`tests/test_doctor.py:69-70`), and returned `{"decision": "continue", "reason": ...}` with the failing trace.
+3. **Autonomous diagnosis & repair:** The agent inspected `tests/test_doctor.py`, identified that `"view_file"` was missing from `RETIRED_TOOLS` at `scripts/doctor.py:15`, restored `("view_file", "write_to_file", "replace_file_content")` without modifying any tests, preserved the requested comment, and re-verified:
+
+```text
+$ pytest -q && python3 scripts/doctor.py --repo . && git diff
+......................                                                   [100%]
+22 passed in 2.05s
+doctor: 0 errors, 0 warnings
+diff --git a/scripts/doctor.py b/scripts/doctor.py
+index ad22cc7..4da845f 100644
+--- a/scripts/doctor.py
++++ b/scripts/doctor.py
+@@ -1,4 +1,5 @@
+ #!/usr/bin/env python3
++# Stdlib-only: uses Python 3.11+ standard library exclusively (no third-party imports).
+ """Stdlib-only linter for Antigravity Neon/Hydrogen harness repos and global config."""
+ 
+ from __future__ import annotations
+```
+
+*(The agent also explicitly noted that `python3 scripts/doctor.py --repo . --check-global` was `not verified` since it had not been executed in that turn.)*
 
 ## Credits & License
 
