@@ -1,4 +1,3 @@
-cat <<'EOF' > templates/repo/PLAN.md.template
 # PLAN: <project-or-feature-name>
 
 ## Objective
@@ -30,4 +29,3 @@ cat <<'EOF' > templates/repo/PLAN.md.template
 1. Update `README.md` / `HANDOFF.md` if needed.
 2. Run `/learn` to capture durable rules and `/usage` to check quota delta.
 - **Gate:** Explicit human review of `git diff` before pushing or merging.
-EOF
