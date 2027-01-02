@@ -3,6 +3,7 @@
 ## Model & Delegation Discipline
 - Use Orchestrator (Gemini 4 Neon High + Hydrogen) as default; reserve xhigh only when genuinely blocked.
 - Use `/swarm` only for tasks that split cleanly across disjoint file paths. Use one Orchestrator session for tightly coupled edits.
+- Before creating a skill or agent in `.agents/`, check `~/.gemini/config/skills/`, `~/.gemini/config/agents/`, and `~/.gemini/config/plugins/` for a name collision; never shadow an existing global or plugin customization without explicit user approval.
 
 ## Evidence & Honesty
 - Never claim "done", "looks good", or "should pass" without pasting the last 10–20 lines of actual command output.

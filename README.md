@@ -98,6 +98,7 @@ Run `python3 scripts/doctor.py --repo . --check-global` anytime you update hooks
 3. **Invalid `Stop` schema nesting** (such as wrapping handlers inside an extra `"hooks": [...]` object).
 4. **Missing executable bits** (`chmod +x`) on hook scripts or missing `.agents/.last_failure_hash` in `.gitignore`.
 5. **Oversized contracts** (warns when `AGENTS.md` or `GEMINI.md` exceeds 2,500 words to protect prefix caching).
+6. **Global/plugin customization shadowing** (when `--check-global` is active alongside `--repo`, warns when workspace skills in `.agents/skills/*/SKILL.md` or agents in `.agents/agents/*.md` collide by name with `~/.gemini/config/skills/`, `~/.gemini/config/agents/`, or `~/.gemini/config/plugins/`).
 
 ## Repository Layout
 
@@ -123,7 +124,7 @@ antigravity-neon-harness/
 │   └── doctor.py                       # Static config & schema validator
 ├── tests/
 │   ├── test_stop_hook.py               # 10 subprocess tests (hook mirror, circuit breaker, timeouts)
-│   ├── test_doctor.py                  # 6 tests covering all lint rules
+│   ├── test_doctor.py                  # 8 tests covering all lint rules
 │   └── test_install.py                 # 6 tmp_path tests covering backups, idempotency, & --dry-run
 └── .agents/                            # Live dogfooded copy of the Stop hook
     ├── hooks.json

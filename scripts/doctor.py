@@ -361,6 +361,130 @@ def check_repo(repo: Path, max_words: int = DEFAULT_MAX_WORDS) -> list[Finding]:
     return findings
 
 
+def _extract_frontmatter_name(path: Path) -> str | None:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    if not text.startswith("---"):
+        return None
+    lines = text.splitlines()
+    if len(lines) < 3 or lines[0].strip() != "---":
+        return None
+    for line in lines[1:]:
+        stripped = line.strip()
+        if stripped == "---":
+            return None
+        match = re.match(r"^name\s*:\s*(.+?)\s*$", stripped)
+        if match:
+            val = match.group(1)
+            if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+                val = val[1:-1]
+            val = val.strip()
+            return val or None
+    return None
+
+
+def _collect_skills(skills_dir: Path) -> list[tuple[str, Path]]:
+    if not skills_dir.is_dir():
+        return []
+    try:
+        entries = sorted(skills_dir.iterdir())
+    except OSError:
+        return []
+    skills: list[tuple[str, Path]] = []
+    for entry in entries:
+        try:
+            if not entry.is_dir():
+                continue
+            skill_md = entry / "SKILL.md"
+            if not skill_md.is_file():
+                continue
+        except OSError:
+            continue
+        name = _extract_frontmatter_name(skill_md) or entry.name
+        skills.append((name, skill_md))
+    return skills
+
+
+def _collect_agents(agents_dir: Path) -> list[tuple[str, Path]]:
+    agents: list[tuple[str, Path]] = []
+    for md in _iter_md_files(agents_dir):
+        name = _extract_frontmatter_name(md) or md.stem
+        agents.append((name, md))
+    return agents
+
+
+def _collect_global_targets(
+    global_dir: Path,
+) -> tuple[dict[str, list[tuple[str, Path]]], dict[str, list[tuple[str, Path]]]]:
+    global_skills: dict[str, list[tuple[str, Path]]] = {}
+    global_agents: dict[str, list[tuple[str, Path]]] = {}
+
+    # Access subdirectories directly; avoid listing global_dir/config itself.
+    for name, path in _collect_skills(global_dir / "config" / "skills"):
+        global_skills.setdefault(name, []).append(("global skill", path))
+    for name, path in _collect_agents(global_dir / "config" / "agents"):
+        global_agents.setdefault(name, []).append(("global agent", path))
+
+    plugins_dir = global_dir / "config" / "plugins"
+    if plugins_dir.is_dir():
+        try:
+            plugin_entries = sorted(plugins_dir.iterdir())
+        except OSError:
+            plugin_entries = []
+        for plugin_dir in plugin_entries:
+            try:
+                if not plugin_dir.is_dir():
+                    continue
+            except OSError:
+                continue
+            for name, path in _collect_skills(plugin_dir / "skills"):
+                global_skills.setdefault(name, []).append(("plugin skill", path))
+            for name, path in _collect_agents(plugin_dir / "agents"):
+                global_agents.setdefault(name, []).append(("plugin agent", path))
+
+    return global_skills, global_agents
+
+
+def check_shadowing(repo: Path, global_dir: Path) -> list[Finding]:
+    workspace_skills = _collect_skills(repo / ".agents" / "skills")
+    workspace_agents = _collect_agents(repo / ".agents" / "agents")
+    if not workspace_skills and not workspace_agents:
+        return []
+
+    global_skills, global_agents = _collect_global_targets(global_dir)
+    findings: list[Finding] = []
+
+    for name, ws_path in workspace_skills:
+        for source_label, target_path in global_skills.get(name, []):
+            if ws_path.resolve() == target_path.resolve():
+                continue
+            findings.append(
+                Finding(
+                    "WARN",
+                    "shadowed-skill",
+                    str(ws_path),
+                    f"workspace skill `{name}` shadows {source_label} `{target_path}`",
+                )
+            )
+
+    for name, ws_path in workspace_agents:
+        for source_label, target_path in global_agents.get(name, []):
+            if ws_path.resolve() == target_path.resolve():
+                continue
+            findings.append(
+                Finding(
+                    "WARN",
+                    "shadowed-agent",
+                    str(ws_path),
+                    f"workspace agent `{name}` shadows {source_label} `{target_path}`",
+                )
+            )
+
+    return findings
+
+
 def check_global(global_dir: Path, max_words: int = DEFAULT_MAX_WORDS) -> list[Finding]:
     findings: list[Finding] = []
     # Check specific subdirectories directly; avoid listing global_dir/config itself.
@@ -420,6 +544,8 @@ def main(argv: list[str] | None = None) -> int:
         findings.extend(check_repo(repo, max_words=args.max_words))
     if args.check_global:
         findings.extend(check_global(args.global_dir, max_words=args.max_words))
+    if repo is not None and args.check_global:
+        findings.extend(check_shadowing(repo, args.global_dir))
 
     for finding in findings:
         print(finding.format())

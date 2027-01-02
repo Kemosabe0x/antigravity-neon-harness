@@ -167,3 +167,94 @@ def test_oversized_agents_and_gemini_warn_and_strict(tmp_path: Path) -> None:
     assert "[WARN] [oversized-context-file]" in g_proc.stdout
     g_strict = _run_doctor("--check-global", "--global-dir", str(global_dir), "--strict")
     assert g_strict.returncode == 1
+
+
+def test_workspace_skill_shadows_global_and_plugin_skills(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    _make_healthy_repo(repo)
+    ws_shared = repo / ".agents" / "skills" / "shared-skill" / "SKILL.md"
+    ws_shared.parent.mkdir(parents=True)
+    ws_shared.write_text("---\nname: shared-skill\n---\n", encoding="utf-8")
+
+    ws_custom = repo / ".agents" / "skills" / "custom-dir" / "SKILL.md"
+    ws_custom.parent.mkdir(parents=True)
+    ws_custom.write_text("---\nname: plugin-only\n---\n", encoding="utf-8")
+
+    ws_unique = repo / ".agents" / "skills" / "unique-skill" / "SKILL.md"
+    ws_unique.parent.mkdir(parents=True)
+    ws_unique.write_text("---\nname: unique-skill\n---\n", encoding="utf-8")
+
+    global_dir = tmp_path / "gemini"
+    g_shared = global_dir / "config" / "skills" / "shared-skill" / "SKILL.md"
+    g_shared.parent.mkdir(parents=True)
+    g_shared.write_text("---\nname: shared-skill\n---\n", encoding="utf-8")
+
+    p_shared = global_dir / "config" / "plugins" / "demo-plugin" / "skills" / "shared-skill" / "SKILL.md"
+    p_shared.parent.mkdir(parents=True)
+    p_shared.write_text("---\nname: shared-skill\n---\n", encoding="utf-8")
+
+    p_other = global_dir / "config" / "plugins" / "demo-plugin" / "skills" / "other-dir" / "SKILL.md"
+    p_other.parent.mkdir(parents=True)
+    p_other.write_text("---\nname: plugin-only\n---\n", encoding="utf-8")
+
+    proc = _run_doctor("--repo", str(repo), "--check-global", "--global-dir", str(global_dir))
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "doctor: 0 errors, 3 warnings" in proc.stdout
+    assert proc.stdout.count("[WARN] [shadowed-skill]") == 3
+    assert str(ws_shared) in proc.stdout
+    assert str(g_shared) in proc.stdout
+    assert str(p_shared) in proc.stdout
+    assert str(ws_custom) in proc.stdout
+    assert str(p_other) in proc.stdout
+    assert "unique-skill" not in proc.stdout
+
+    strict_proc = _run_doctor(
+        "--repo", str(repo), "--check-global", "--global-dir", str(global_dir), "--strict"
+    )
+    assert strict_proc.returncode == 1
+
+    no_global_proc = _run_doctor("--repo", str(repo), "--global-dir", str(global_dir))
+    assert no_global_proc.returncode == 0, no_global_proc.stdout + no_global_proc.stderr
+    assert "doctor: 0 errors, 0 warnings" in no_global_proc.stdout
+
+
+def test_workspace_agent_shadows_global_and_plugin_agents(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    _make_healthy_repo(repo)
+    ws_verifier = repo / ".agents" / "agents" / "verifier.md"
+    ws_verifier.parent.mkdir(parents=True)
+    ws_verifier.write_text("---\nname: verifier\n---\n", encoding="utf-8")
+
+    ws_helper = repo / ".agents" / "agents" / "helper.md"
+    ws_helper.write_text("# Local helper without frontmatter\n", encoding="utf-8")
+
+    ws_local = repo / ".agents" / "agents" / "local-only.md"
+    ws_local.write_text("---\nname: local-only\n---\n", encoding="utf-8")
+
+    global_dir = tmp_path / "gemini"
+    g_verifier = global_dir / "config" / "agents" / "verifier.md"
+    g_verifier.parent.mkdir(parents=True)
+    g_verifier.write_text("---\nname: verifier\n---\n", encoding="utf-8")
+
+    p_helper = global_dir / "config" / "plugins" / "my-plugin" / "agents" / "helper.md"
+    p_helper.parent.mkdir(parents=True)
+    p_helper.write_text("# Plugin helper without frontmatter\n", encoding="utf-8")
+
+    proc = _run_doctor("--repo", str(repo), "--check-global", "--global-dir", str(global_dir))
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "doctor: 0 errors, 2 warnings" in proc.stdout
+    assert proc.stdout.count("[WARN] [shadowed-agent]") == 2
+    assert str(ws_verifier) in proc.stdout
+    assert str(g_verifier) in proc.stdout
+    assert str(ws_helper) in proc.stdout
+    assert str(p_helper) in proc.stdout
+    assert "local-only" not in proc.stdout
+
+    strict_proc = _run_doctor(
+        "--repo", str(repo), "--check-global", "--global-dir", str(global_dir), "--strict"
+    )
+    assert strict_proc.returncode == 1
+
+    global_only_proc = _run_doctor("--check-global", "--global-dir", str(global_dir))
+    assert global_only_proc.returncode == 0, global_only_proc.stdout + global_only_proc.stderr
+    assert "doctor: 0 errors, 0 warnings" in global_only_proc.stdout
